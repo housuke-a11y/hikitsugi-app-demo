@@ -1,0 +1,2076 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="訪問介護・医療職向け引き継ぎ連絡票アプリ。VoiceOver対応。（デモ版）">
+
+  <!-- PWA: ホーム画面に追加したときネイティブアプリ風に表示 -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="引き継ぎ連絡票">
+
+  <!-- テーマカラー（ブラウザのUIバーに反映） -->
+  <meta name="theme-color" content="#ffffff">
+
+  <title>引き継ぎ連絡票（デモ版）</title>
+
+  <style>
+    /* ─── リセット・ベース ─────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      /* 引き継ぎ連絡票の色定義（Word版と統一） */
+      --ch:      #1a4a8a;   /* ヘルパー：テキスト */
+      --ch-bg:   #dceaf8;   /* ヘルパー：背景 */
+      --ch-hdr:  #c6d9f1;   /* ヘルパー：ヘッダ帯 */
+      --cm:      #1a5c2a;   /* 医療職：テキスト */
+      --cm-bg:   #dcf0dc;   /* 医療職：背景 */
+      --cm-hdr:  #c6dec6;   /* 医療職：ヘッダ帯 */
+      --cc-hdr:  #e8e8e8;   /* 共通：ヘッダ帯 */
+      --cc-txt:  #333333;   /* 共通：テキスト */
+
+      /* UIカラー */
+      --focus:   #0055cc;   /* フォーカスリング（コントラスト比 4.5:1 以上を確保） */
+      --danger:  #c0392b;
+      --bg:      #f4f4f0;
+      --surface: #ffffff;
+      --border:  #c8c8c8;
+      --txt:     #111111;
+      --txt-sub: #555555;
+
+      /* タイポグラフィ */
+      --font: -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN",
+              "Noto Sans JP", sans-serif;
+
+      /* スペーシング */
+      --rad-md: 8px;
+      --rad-lg: 12px;
+    }
+
+    /* ダークモード対応 */
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg:      #1a1a1a;
+        --surface: #2a2a2a;
+        --border:  #555;
+        --txt:     #f0f0f0;
+        --txt-sub: #aaaaaa;
+        --ch-bg:   #1a2f4a;
+        --ch-hdr:  #1e3a5f;
+        --ch:      #7ab8f5;
+        --cm-bg:   #1a3020;
+        --cm-hdr:  #1e3d28;
+        --cm:      #6ecf8a;
+        --cc-hdr:  #3a3a3a;
+        --cc-txt:  #cccccc;
+      }
+    }
+
+    html { font-size: 16px; }
+
+    body {
+      font-family: var(--font);
+      font-size: 1rem;
+      line-height: 1.65;
+      background: var(--bg);
+      color: var(--txt);
+      /* iOS SafeArea対応（ノッチ・ホームバー） */
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    /* スクリーンリーダー専用テキスト */
+    .sr-only {
+      position: absolute;
+      width: 1px; height: 1px;
+      padding: 0; margin: -1px;
+      overflow: hidden;
+      clip: rect(0,0,0,0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* ─── レイアウト ─────────────────────────────────── */
+    #app {
+      max-width: 540px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ─── ナビゲーション（タブバー） ────────────────────── */
+    #main-nav {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      /* iOS SafeArea: ノッチ上端 */
+      padding-top: env(safe-area-inset-top);
+    }
+
+    #main-nav button {
+      flex: 1;
+      padding: 10px 4px 8px;
+      font-size: 14px;
+      font-family: var(--font);
+      border: none;
+      border-bottom: 3px solid transparent;
+      background: transparent;
+      color: var(--txt-sub);
+      cursor: pointer;
+      min-height: 48px;       /* タッチターゲット 44px以上 */
+      transition: color .15s, border-color .15s;
+    }
+
+    #main-nav button[aria-selected="true"] {
+      color: var(--txt);
+      border-bottom-color: var(--focus);
+      font-weight: 600;
+    }
+
+    #main-nav button:focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: -2px;
+    }
+
+    /* ─── ページ切り替え ─────────────────────────────── */
+    .page { display: none; flex: 1; padding: 12px; flex-direction: column; gap: 12px; }
+    .page.active { display: flex; }
+
+    /* ─── カード ─────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border-radius: var(--rad-lg);
+      border: 1px solid var(--border);
+      padding: 14px;
+    }
+
+    .card-title {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-bottom: 10px;
+      color: var(--txt);
+    }
+
+    /* ─── セクション帯（色分けラベル） ───────────────────── */
+    .sec-bar {
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    .sec-common  { background: var(--cc-hdr); color: var(--cc-txt); }
+    .sec-helper  { background: var(--ch-hdr); color: var(--ch); }
+    .sec-medical { background: var(--cm-hdr); color: var(--cm); }
+
+    /* ─── フォーム要素 ───────────────────────────────── */
+    label {
+      display: block;
+      font-size: 0.875rem;
+      color: var(--txt-sub);
+      margin-bottom: 4px;
+    }
+
+    input[type="text"],
+    input[type="date"],
+    input[type="time"],
+    select,
+    textarea {
+      width: 100%;
+      font-family: var(--font);
+      font-size: 1rem;
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--rad-md);
+      background: var(--surface);
+      color: var(--txt);
+      min-height: 44px;       /* タッチターゲット */
+    }
+
+    /* appearance:none はselectのみに適用 */
+    /* date/timeに適用するとiOS Safariでピッカーが開かなくなるため除外 */
+    input[type="text"],
+    select,
+    textarea {
+      appearance: none;
+      -webkit-appearance: none;
+    }
+
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+      border-color: var(--focus);
+    }
+
+    /* iOS でのselect矢印 */
+    select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23666' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; padding-right: 28px; }
+
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+    /* ─── チェック・ラジオ項目 ──────────────────────────── */
+    .check-group { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+
+    .check-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      min-height: 48px;
+    }
+
+    .check-item input[type="checkbox"],
+    .check-item input[type="radio"] {
+      width: 24px;
+      height: 24px;
+      min-width: 24px;
+      cursor: pointer;
+      accent-color: var(--focus);
+      /* width/min-height override for checkbox/radio */
+      min-height: unset;
+    }
+
+    .check-item label {
+      font-size: 1rem;
+      cursor: pointer;
+      margin: 0;
+      color: var(--txt);
+    }
+
+    /* チェック項目の色分け */
+    .grp-helper  .check-item { background: var(--ch-bg);  border-color: var(--ch-hdr); }
+    .grp-medical .check-item { background: var(--cm-bg);  border-color: var(--cm-hdr); }
+    .grp-common  .check-item { background: var(--cc-hdr); border-color: var(--border); }
+
+    /* ─── 音声入力行 ─────────────────────────────────── */
+    .mic-row { display: flex; gap: 8px; align-items: flex-end; }
+    .mic-row textarea { flex: 1; }
+
+    .mic-btn {
+      min-width: 48px;
+      min-height: 48px;
+      padding: 0;
+      border-radius: var(--rad-md);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .mic-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    .mic-btn[data-active="true"] { background: #fff0f0; border-color: var(--danger); }
+
+    /* ─── ボタン ─────────────────────────────────────── */
+    .btn-primary {
+      display: block;
+      width: 100%;
+      padding: 13px;
+      font-family: var(--font);
+      font-size: 1rem;
+      font-weight: 600;
+      background: var(--focus);
+      color: #fff;
+      border: none;
+      border-radius: var(--rad-md);
+      cursor: pointer;
+      min-height: 48px;
+      text-align: center;
+    }
+    .btn-primary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+
+    .btn-secondary {
+      padding: 9px 16px;
+      font-family: var(--font);
+      font-size: 0.9375rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--rad-md);
+      cursor: pointer;
+      min-height: 44px;
+      color: var(--txt);
+    }
+    .btn-secondary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+    .btn-danger {
+      padding: 9px 16px;
+      font-family: var(--font);
+      font-size: 0.9375rem;
+      background: #fff0f0;
+      border: 1px solid #e0aaaa;
+      border-radius: var(--rad-md);
+      cursor: pointer;
+      min-height: 44px;
+      color: var(--danger);
+    }
+    .btn-danger:focus-visible { outline: 3px solid var(--danger); outline-offset: 2px; }
+
+    /* ─── 通知ボックス ───────────────────────────────── */
+    .alert-none {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.9375rem;
+      color: var(--txt-sub);
+      font-style: italic;
+    }
+
+    .alert-warn {
+      background: #fffbea;
+      border: 1px solid #e0c060;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.9375rem;
+      color: #7a5c00;
+    }
+
+    .prev-box {
+      background: var(--ch-bg);
+      border: 1px solid var(--ch-hdr);
+      border-radius: 8px;
+      padding: 12px;
+    }
+
+    .prev-meta {
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: var(--ch);
+      margin-bottom: 6px;
+    }
+
+    .prev-body {
+      font-size: 0.9375rem;
+      color: var(--txt);
+      white-space: pre-wrap;
+      line-height: 1.7;
+    }
+
+    /* ─── 過去ログ ───────────────────────────────────── */
+    .log-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      background: var(--surface);
+    }
+
+    .log-meta { font-size: 0.8125rem; color: var(--txt-sub); }
+    .log-staff { font-size: 0.9375rem; font-weight: 600; color: var(--txt); }
+    .log-snippet {
+      font-size: 0.875rem;
+      color: var(--txt-sub);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      padding: 2px 9px;
+      border-radius: 20px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge-helper  { background: var(--ch-hdr);  color: var(--ch); }
+    .badge-medical { background: var(--cm-hdr);  color: var(--cm); }
+    .badge-work    { background: #e8d5f5;         color: #5a2d82; }  /* 就労支援：紫系 */
+    .badge-common  { background: var(--cc-hdr);  color: var(--cc-txt); }
+
+    .filter-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .filter-row > div { flex: 1; min-width: 130px; }
+
+    /* ─── モーダル ───────────────────────────────────── */
+    #modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 100;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 20px;
+      padding-top: calc(20px + env(safe-area-inset-top));
+      overflow-y: auto;
+    }
+    #modal-overlay.open { display: flex; }
+
+    #modal-box {
+      background: var(--surface);
+      border-radius: var(--rad-lg);
+      width: 100%;
+      max-width: 500px;
+      padding: 16px;
+    }
+
+    /* ─── ライブリージョン（スクリーンリーダー通知） ─────── */
+    #live-region {
+      position: absolute;
+      left: -9999px;
+      width: 1px; height: 1px;
+      overflow: hidden;
+    }
+
+    /* ─── セクション表示切り替え ────────────────────────── */
+    .card[id^="sec-"] {
+      transition: opacity .2s ease;
+    }
+    .card[id^="sec-"][style*="none"] {
+      opacity: 0;
+    }
+
+    /* ─── フォームの区切り余白 ───────────────────────── */
+    .field { margin-top: 12px; }
+    .field:first-child { margin-top: 0; }
+
+    /* ─── 注意書き ───────────────────────────────────── */
+    .caution {
+      font-size: 0.875rem;
+      color: var(--danger);
+      margin-bottom: 8px;
+    }
+
+    /* ─── 今日のスケジュール行 ───────────────────────── */
+    .sched-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.9375rem;
+    }
+    .sched-row:last-child { border-bottom: none; }
+    .sched-time { color: var(--txt-sub); font-size: 0.8125rem; min-width: 105px; }
+
+    /* ─── 詳細テーブル ───────────────────────────────── */
+    .detail-table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
+    .detail-table td { padding: 6px 8px; vertical-align: top; border-bottom: 1px solid var(--border); }
+    .detail-table .dt-key { color: var(--txt-sub); font-weight: 600; white-space: nowrap; width: 40%; font-size: 0.875rem; }
+    .detail-table .dt-val { white-space: pre-wrap; color: var(--txt); }
+
+    /* ─── 印刷用スタイル (@media print) ────────────────── */
+    @media print {
+      /* 画面表示用UIをすべて隠す */
+      #app, #modal-overlay { display: none !important; }
+
+      /* 印刷エリアだけを表示 */
+      #print-area { display: block !important; }
+
+      /* A4・余白設定 */
+      @page {
+        size: A4 portrait;
+        margin: 12mm 15mm 12mm 20mm; /* 左20mm=ファイリング余白 */
+      }
+
+      html, body {
+        font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN",
+                     "Noto Sans JP", sans-serif;
+        font-size: 10pt;
+        line-height: 1.5;
+        color: #000;
+        background: #fff;
+      }
+
+      /* 印刷エリア内の基本スタイル */
+      #print-area h1 {
+        font-size: 14pt;
+        font-weight: bold;
+        text-align: center;
+        margin: 0 0 6pt;
+        border-bottom: 1.5pt solid #000;
+        padding-bottom: 4pt;
+      }
+
+      .p-section {
+        margin-bottom: 5pt;
+        break-inside: avoid;
+      }
+
+      .p-sec-bar {
+        font-size: 9pt;
+        font-weight: bold;
+        padding: 2pt 5pt;
+        margin-bottom: 3pt;
+      }
+      .p-sec-common  { background: #e8e8e8; }
+      .p-sec-helper  { background: #c6d9f1; }
+      .p-sec-medical { background: #c6dec6; }
+      .p-sec-work    { background: #e8d5f5; }
+
+      .p-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 9pt;
+      }
+      .p-table td {
+        border: 0.5pt solid #888;
+        padding: 3pt 5pt;
+        vertical-align: top;
+      }
+      .p-table .p-key {
+        background: #f0f0f0;
+        font-weight: bold;
+        width: 28%;
+        white-space: nowrap;
+      }
+      .p-table .p-val {
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+      .p-table .p-full {
+        /* チェック・フリー欄など横幅いっぱい */
+      }
+
+      /* バイタル行：横並び3列 */
+      .p-vital-row td { width: 25%; }
+
+      /* 申し送り欄：高さを確保 */
+      .p-okuri-val {
+        min-height: 40pt;
+        white-space: pre-wrap;
+      }
+
+      /* 注記 */
+      .p-note {
+        font-size: 8pt;
+        margin-top: 4pt;
+      }
+
+      /* 非表示セクションは印刷しない */
+      .p-section[data-hidden="true"] { display: none !important; }
+    }
+
+    /* 画面表示時は印刷エリアを隠す */
+    #print-area { display: none; }
+  </style>
+</head>
+
+<body>
+  <!-- スクリーンリーダー向けページ説明 -->
+  <p class="sr-only">
+    引き継ぎ連絡票アプリ。ホーム・新規記録・過去ログの3つのタブで構成されています。
+    VoiceOver と点字ディスプレイに対応しています。
+  </p>
+
+  <!-- ライブリージョン（aria-live通知） -->
+  <div id="live-region" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <div id="app">
+
+    <!-- ===== タブナビゲーション ===== -->
+    <nav id="main-nav" role="navigation" aria-label="メインナビゲーション">
+      <button role="tab" id="tab-home" aria-selected="true"
+              aria-controls="page-home" onclick="showPage('home')">
+        ホーム
+      </button>
+      <button role="tab" id="tab-form" aria-selected="false"
+              aria-controls="page-form" onclick="showPage('form')">
+        新規記録
+      </button>
+      <button role="tab" id="tab-log" aria-selected="false"
+              aria-controls="page-log" onclick="showPage('log')">
+        過去ログ
+      </button>
+    </nav>
+
+    <!-- ===== ホーム ===== -->
+    <main id="page-home" class="page active"
+          role="main" aria-label="ホーム画面">
+
+      <section class="card" aria-labelledby="h-okuri-ichiro">
+        <h2 class="card-title" id="h-okuri-ichiro">前回の申し送り事項（一郎）</h2>
+        <div id="prev-okuri-ichiro" class="alert-none" role="status">記録がありません</div>
+      </section>
+
+      <section class="card" aria-labelledby="h-miss-ichiro">
+        <h2 class="card-title" id="h-miss-ichiro">前回の未実施ケアと理由（一郎）</h2>
+        <div id="prev-miss-ichiro" class="alert-none" role="status">記録がありません</div>
+      </section>
+
+      <section class="card" aria-labelledby="h-okuri-hanako">
+        <h2 class="card-title" id="h-okuri-hanako">前回の申し送り事項（花子）</h2>
+        <div id="prev-okuri-hanako" class="alert-none" role="status">記録がありません</div>
+      </section>
+
+      <section class="card" aria-labelledby="h-miss-hanako">
+        <h2 class="card-title" id="h-miss-hanako">前回の未実施ケアと理由（花子）</h2>
+        <div id="prev-miss-hanako" class="alert-none" role="status">記録がありません</div>
+      </section>
+
+      <section class="card" aria-labelledby="h-sched">
+        <h2 class="card-title" id="h-sched">本日の定例訪問</h2>
+        <div id="today-sched" role="status" aria-label="本日の定例訪問スケジュール"></div>
+      </section>
+
+      <button class="btn-primary" onclick="showPage('form')"
+              aria-label="新規記録の入力画面へ移動します">
+        新規記録を入力する
+      </button>
+
+    </main>
+
+    <!-- ===== 新規記録フォーム ===== -->
+    <main id="page-form" class="page"
+          role="main" aria-label="新規記録入力画面">
+
+      <form id="record-form" onsubmit="saveRecord(event)" novalidate>
+
+        <div id="form-mode-label" role="status" aria-live="polite"
+             style="font-size:0.875rem;font-weight:600;color:var(--danger);padding:6px 10px;min-height:1.5em"></div>
+
+        <!-- 基本情報（共通） -->
+        <div class="card">
+          <div class="sec-bar sec-common" role="heading" aria-level="2">基本情報</div>
+
+          <fieldset class="field" style="border:none;padding:0">
+            <legend style="font-size:0.875rem;color:var(--txt-sub);margin-bottom:6px">
+              対象者 <span aria-hidden="true">*</span>
+            </legend>
+            <div class="check-group grp-common"
+                 role="radiogroup" aria-label="記録の対象者を選択してください"
+                 onchange="updateSubject()">
+              <div class="check-item"><input type="radio" name="subject" id="subj1" value="一郎" onchange="updateSubject()"><label for="subj1">一郎（田中 一郎）</label></div>
+              <div class="check-item"><input type="radio" name="subject" id="subj2" value="花子" onchange="updateSubject()"><label for="subj2">花子（田中 花子）</label></div>
+            </div>
+          </fieldset>
+
+          <div class="field">
+            <label for="f-date">日付 <span aria-hidden="true">*</span></label>
+            <input type="date" id="f-date" name="date"
+                   required aria-required="true"
+                   aria-describedby="f-date-hint">
+            <span id="f-date-hint" class="sr-only">必須項目です</span>
+          </div>
+
+          <div class="row2 field">
+            <div>
+              <label for="f-start">開始時刻</label>
+              <input type="time" id="f-start" name="start">
+            </div>
+            <div>
+              <label for="f-end">終了時刻</label>
+              <input type="time" id="f-end" name="end">
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="f-office">事業所名</label>
+            <select id="f-office" name="office"
+                    aria-label="事業所名を選択してください">
+              <option value="">-- 選択してください --</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="f-staff">担当者氏名</label>
+            <input type="text" id="f-staff" name="staff"
+                   placeholder="担当者氏名を入力" autocomplete="name">
+          </div>
+
+          <fieldset class="field" style="border:none;padding:0">
+            <legend style="font-size:0.875rem;color:var(--txt-sub);margin-bottom:6px">
+              サービス種別
+            </legend>
+            <div class="check-group grp-common"
+                 role="radiogroup" aria-label="サービス種別を1つ選択してください"
+                 onchange="updateDoneChecks()">
+              <div class="check-item"><input type="radio" name="svctype" onchange="updateDoneChecks()" id="svc1" value="家事援助"><label for="svc1">家事援助</label></div>
+              <div class="check-item"><input type="radio" name="svctype" onchange="updateDoneChecks()" id="svc2" value="入浴介助"><label for="svc2">入浴介助</label></div>
+              <div class="check-item"><input type="radio" name="svctype" onchange="updateDoneChecks()" id="svc3" value="訪問看護"><label for="svc3">訪問看護</label></div>
+              <div class="check-item"><input type="radio" name="svctype" onchange="updateDoneChecks()" id="svc4" value="訪問鍼灸"><label for="svc4">訪問鍼灸</label></div>
+              <div class="check-item svc-ichiro-only"><input type="radio" name="svctype" onchange="updateDoneChecks()" id="svc5" value="同行援護"><label for="svc5">同行援護</label></div>
+              <div class="check-item"><input type="radio" name="svctype" onchange="updateDoneChecks()" id="svc6" value="訪問診療"><label for="svc6">訪問診療</label></div>
+              <div class="check-item"><input type="radio" name="svctype" onchange="updateDoneChecks()" id="svc7" value="訪問服薬指導"><label for="svc7">訪問服薬指導</label></div>
+              <div class="check-item"><input type="radio" name="svctype" onchange="updateDoneChecks()" id="svc8" value="訪問リハビリ"><label for="svc8">訪問リハビリ</label></div>
+              <div class="check-item svc-hanako-only"><input type="radio" name="svctype" onchange="updateDoneChecks()" id="svc11" value="通院介助"><label for="svc11">通院介助</label></div>
+              <div class="check-item svc-ichiro-only"><input type="radio" name="svctype" onchange="updateDoneChecks()" id="svc10" value="就労支援特別事業"><label for="svc10">就労支援特別事業</label></div>
+              <div class="check-item"><input type="radio" name="svctype" onchange="updateDoneChecks()" id="svc9" value="その他"><label for="svc9">その他</label></div>
+            </div>
+          </fieldset>
+        </div>
+
+        <!-- 本人の状態：一郎 -->
+        <div class="card" id="sec-honnin">
+          <div class="sec-bar sec-helper" role="heading" aria-level="2">本人の状態（一郎）</div>
+
+          <fieldset style="border:none;padding:0" class="field">
+            <legend style="font-size:0.875rem;color:var(--txt-sub);margin-bottom:4px">体調全般</legend>
+            <div class="check-group grp-helper">
+              <div class="check-item"><input type="radio" name="condition" id="c1" value="良好"><label for="c1">良好</label></div>
+              <div class="check-item"><input type="radio" name="condition" id="c2" value="やや不良"><label for="c2">やや不良</label></div>
+              <div class="check-item"><input type="radio" name="condition" id="c3" value="不良"><label for="c3">不良</label></div>
+            </div>
+          </fieldset>
+
+          <fieldset style="border:none;padding:0" class="field">
+            <legend style="font-size:0.875rem;color:var(--txt-sub);margin-bottom:4px">気分・精神状態</legend>
+            <div class="check-group grp-helper">
+              <div class="check-item"><input type="radio" name="mood" id="m1" value="穏やか"><label for="m1">穏やか</label></div>
+              <div class="check-item"><input type="radio" name="mood" id="m2" value="不安・緊張あり"><label for="m2">不安・緊張あり</label></div>
+              <div class="check-item"><input type="radio" name="mood" id="m3" value="その他"><label for="m3">その他</label></div>
+            </div>
+          </fieldset>
+
+          <fieldset style="border:none;padding:0" class="field">
+            <legend style="font-size:0.875rem;color:var(--txt-sub);margin-bottom:4px">食事・水分摂取</legend>
+            <div class="check-group grp-helper">
+              <div class="check-item"><input type="radio" name="food" id="f1" value="摂取できている"><label for="f1">摂取できている</label></div>
+              <div class="check-item"><input type="radio" name="food" id="f2" value="少ない"><label for="f2">少ない</label></div>
+              <div class="check-item"><input type="radio" name="food" id="f3" value="摂取できていない"><label for="f3">摂取できていない</label></div>
+            </div>
+          </fieldset>
+
+          <fieldset style="border:none;padding:0" class="field">
+            <legend style="font-size:0.875rem;color:var(--txt-sub);margin-bottom:4px">疼痛・痺れ等の訴え</legend>
+            <div class="check-group grp-helper">
+              <div class="check-item"><input type="radio" name="pain" id="p1" value="なし"><label for="p1">なし</label></div>
+              <div class="check-item"><input type="radio" name="pain" id="p2" value="あり"><label for="p2">あり</label></div>
+            </div>
+            <div class="mic-row" style="margin-top:8px">
+              <textarea id="f-pain-note" name="pain_note" rows="2"
+                        placeholder="訴えの内容（音声または入力）"
+                        aria-label="疼痛・痺れの内容。音声入力するには右のマイクボタンを押してください"></textarea>
+              <button type="button" class="mic-btn"
+                      onclick="startVoice('f-pain-note', this)"
+                      aria-label="疼痛・痺れ内容の音声入力を開始">🎤</button>
+            </div>
+          </fieldset>
+
+          <fieldset style="border:none;padding:0" class="field">
+            <legend style="font-size:0.875rem;color:var(--txt-sub);margin-bottom:4px">転倒・ヒヤリハット</legend>
+            <div class="check-group grp-helper">
+              <div class="check-item"><input type="radio" name="fall" id="fa1" value="なし"><label for="fa1">なし</label></div>
+              <div class="check-item"><input type="radio" name="fall" id="fa2" value="あり"><label for="fa2">あり</label></div>
+            </div>
+            <div class="mic-row" style="margin-top:8px">
+              <textarea id="f-fall-note" name="fall_note" rows="2"
+                        placeholder="内容（音声または入力）"
+                        aria-label="転倒・ヒヤリハットの内容。音声入力するには右のマイクボタンを押してください"></textarea>
+              <button type="button" class="mic-btn"
+                      onclick="startVoice('f-fall-note', this)"
+                      aria-label="転倒・ヒヤリハット内容の音声入力を開始">🎤</button>
+            </div>
+          </fieldset>
+
+          <fieldset style="border:none;padding:0" class="field">
+            <legend style="font-size:0.875rem;color:var(--txt-sub);margin-bottom:4px">見えにくさ・視覚障害による困りごと<span style="font-size:0.75rem;font-weight:400;margin-left:6px">（緑内障による視野・見え方の変化など）</span></legend>
+            <div class="check-group grp-helper">
+              <div class="check-item"><input type="radio" name="vision" id="vi1" value="変化なし（いつも通り）"><label for="vi1">変化なし（いつも通り）</label></div>
+              <div class="check-item"><input type="radio" name="vision" id="vi2" value="やや見えにくそう"><label for="vi2">やや見えにくそう</label></div>
+              <div class="check-item"><input type="radio" name="vision" id="vi3" value="かなり見えにくそう"><label for="vi3">かなり見えにくそう</label></div>
+              <div class="check-item"><input type="radio" name="vision" id="vi4" value="本人から申告あり"><label for="vi4">本人から申告あり</label></div>
+            </div>
+            <div class="mic-row" style="margin-top:8px">
+              <textarea id="f-vision-note" name="vision_note" rows="2"
+                        placeholder="具体的な状況（音声または入力）例：段差でつまずきそうになった、薬の識別が難しそうだった"
+                        aria-label="見えにくさによる困りごとの具体的な内容。音声入力するには右のマイクボタンを押してください"></textarea>
+              <button type="button" class="mic-btn"
+                      onclick="startVoice('f-vision-note', this)"
+                      aria-label="視覚による困りごとの音声入力を開始">🎤</button>
+            </div>
+          </fieldset>
+        </div>
+
+        <!-- 本人の状態：花子 -->
+        <div class="card" id="sec-honnin-hanako" style="display:none">
+          <div class="sec-bar sec-helper" role="heading" aria-level="2">本人の状態（花子）</div>
+
+          <fieldset style="border:none;padding:0" class="field">
+            <legend style="font-size:0.875rem;color:var(--txt-sub);margin-bottom:4px">体調全般</legend>
+            <div class="check-group grp-helper">
+              <div class="check-item"><input type="radio" name="s_condition" id="sc1" value="良好"><label for="sc1">良好</label></div>
+              <div class="check-item"><input type="radio" name="s_condition" id="sc2" value="やや不良"><label for="sc2">やや不良</label></div>
+              <div class="check-item"><input type="radio" name="s_condition" id="sc3" value="不良"><label for="sc3">不良</label></div>
+            </div>
+          </fieldset>
+
+          <fieldset style="border:none;padding:0" class="field">
+            <legend style="font-size:0.875rem;color:var(--txt-sub);margin-bottom:4px">気分・精神状態</legend>
+            <div class="check-group grp-helper">
+              <div class="check-item"><input type="radio" name="s_mood" id="sm1" value="穏やか"><label for="sm1">穏やか</label></div>
+              <div class="check-item"><input type="radio" name="s_mood" id="sm2" value="不安・緊張あり"><label for="sm2">不安・緊張あり</label></div>
+              <div class="check-item"><input type="radio" name="s_mood" id="sm3" value="その他"><label for="sm3">その他</label></div>
+            </div>
+          </fieldset>
+
+          <fieldset style="border:none;padding:0" class="field">
+            <legend style="font-size:0.875rem;color:var(--txt-sub);margin-bottom:4px">食事・水分摂取</legend>
+            <div class="check-group grp-helper">
+              <div class="check-item"><input type="radio" name="s_food" id="sf1" value="摂取できている"><label for="sf1">摂取できている</label></div>
+              <div class="check-item"><input type="radio" name="s_food" id="sf2" value="少ない"><label for="sf2">少ない</label></div>
+              <div class="check-item"><input type="radio" name="s_food" id="sf3" value="摂取できていない"><label for="sf3">摂取できていない</label></div>
+            </div>
+          </fieldset>
+
+          <fieldset style="border:none;padding:0" class="field">
+            <legend style="font-size:0.875rem;color:var(--txt-sub);margin-bottom:4px">動悸・息切れ・胸部症状<span style="font-size:0.75rem;font-weight:400;margin-left:6px">（心房細動・急性貧血の既往あり）</span></legend>
+            <div class="check-group grp-helper">
+              <div class="check-item"><input type="radio" name="s_cardiac" id="sca1" value="なし"><label for="sca1">なし</label></div>
+              <div class="check-item"><input type="radio" name="s_cardiac" id="sca2" value="あり"><label for="sca2">あり</label></div>
+            </div>
+            <div class="mic-row" style="margin-top:8px">
+              <textarea id="f-cardiac-note" name="cardiac_note" rows="2"
+                        placeholder="症状の内容（音声または入力）"
+                        aria-label="動悸・胸部症状の内容。音声入力するには右のマイクボタンを押してください"></textarea>
+              <button type="button" class="mic-btn"
+                      onclick="startVoice('f-cardiac-note', this)"
+                      aria-label="動悸・胸部症状の音声入力を開始">🎤</button>
+            </div>
+          </fieldset>
+
+          <fieldset style="border:none;padding:0" class="field">
+            <legend style="font-size:0.875rem;color:var(--txt-sub);margin-bottom:4px">腰痛・股関節痛（右）<span style="font-size:0.75rem;font-weight:400;margin-left:6px">（慢性腰痛・右股関節人工関節）</span></legend>
+            <div class="check-group grp-helper">
+              <div class="check-item"><input type="radio" name="s_pain_joint" id="spj1" value="変化なし"><label for="spj1">変化なし</label></div>
+              <div class="check-item"><input type="radio" name="s_pain_joint" id="spj2" value="やや強い"><label for="spj2">やや強い</label></div>
+              <div class="check-item"><input type="radio" name="s_pain_joint" id="spj3" value="強い"><label for="spj3">強い</label></div>
+            </div>
+            <div class="mic-row" style="margin-top:8px">
+              <textarea id="f-joint-note" name="joint_note" rows="2"
+                        placeholder="具体的な状況（音声または入力）"
+                        aria-label="腰痛・股関節痛の内容。音声入力するには右のマイクボタンを押してください"></textarea>
+              <button type="button" class="mic-btn"
+                      onclick="startVoice('f-joint-note', this)"
+                      aria-label="腰痛・股関節痛の音声入力を開始">🎤</button>
+            </div>
+          </fieldset>
+
+          <fieldset style="border:none;padding:0" class="field">
+            <legend style="font-size:0.875rem;color:var(--txt-sub);margin-bottom:4px">疼痛・痺れ等のその他訴え</legend>
+            <div class="check-group grp-helper">
+              <div class="check-item"><input type="radio" name="s_pain" id="sp1" value="なし"><label for="sp1">なし</label></div>
+              <div class="check-item"><input type="radio" name="s_pain" id="sp2" value="あり"><label for="sp2">あり</label></div>
+            </div>
+            <div class="mic-row" style="margin-top:8px">
+              <textarea id="f-spain-note" name="spain_note" rows="2"
+                        placeholder="訴えの内容（音声または入力）"
+                        aria-label="その他疼痛・痺れの内容。音声入力するには右のマイクボタンを押してください"></textarea>
+              <button type="button" class="mic-btn"
+                      onclick="startVoice('f-spain-note', this)"
+                      aria-label="その他疼痛内容の音声入力を開始">🎤</button>
+            </div>
+          </fieldset>
+
+          <fieldset style="border:none;padding:0" class="field">
+            <legend style="font-size:0.875rem;color:var(--txt-sub);margin-bottom:4px">転倒・ヒヤリハット</legend>
+            <div class="check-group grp-helper">
+              <div class="check-item"><input type="radio" name="s_fall" id="sfa1" value="なし"><label for="sfa1">なし</label></div>
+              <div class="check-item"><input type="radio" name="s_fall" id="sfa2" value="あり"><label for="sfa2">あり</label></div>
+            </div>
+            <div class="mic-row" style="margin-top:8px">
+              <textarea id="f-sfall-note" name="sfall_note" rows="2"
+                        placeholder="内容（音声または入力）"
+                        aria-label="転倒・ヒヤリハットの内容。音声入力するには右のマイクボタンを押してください"></textarea>
+              <button type="button" class="mic-btn"
+                      onclick="startVoice('f-sfall-note', this)"
+                      aria-label="転倒・ヒヤリハット内容の音声入力を開始">🎤</button>
+            </div>
+          </fieldset>
+        </div>
+
+        <!-- バイタル（医療職記入） -->
+        <div class="card" id="sec-vital">
+          <div class="sec-bar sec-medical" role="heading" aria-level="2">バイタル記録</div>
+          <p style="font-size:0.875rem;color:var(--txt-sub);margin-bottom:10px">
+            空欄可。医療職が記入してください。
+          </p>
+          <div class="row2">
+            <div>
+              <label for="f-temp">体温（℃）</label>
+              <input type="text" id="f-temp" name="temp"
+                     inputmode="decimal" placeholder="36.5">
+            </div>
+            <div>
+              <label for="f-pulse">脈拍（回/分）</label>
+              <input type="text" id="f-pulse" name="pulse"
+                     inputmode="numeric" placeholder="70">
+            </div>
+          </div>
+          <div class="row2 field">
+            <div>
+              <label for="f-bph">血圧　収縮期（mmHg）</label>
+              <input type="text" id="f-bph" name="bph"
+                     inputmode="numeric" placeholder="120">
+            </div>
+            <div>
+              <label for="f-bpl">拡張期（mmHg）</label>
+              <input type="text" id="f-bpl" name="bpl"
+                     inputmode="numeric" placeholder="80">
+            </div>
+          </div>
+          <div class="field" style="max-width:50%">
+            <label for="f-spo2">酸素飽和度 SpO₂（%）</label>
+            <input type="text" id="f-spo2" name="spo2"
+                   inputmode="numeric" placeholder="98">
+          </div>
+        </div>
+
+        <!-- 同居家族の状態（ヘルパー記入） -->
+        <div class="card" id="sec-haha">
+          <div class="sec-bar sec-helper" role="heading" aria-level="2">同居家族の状態</div>
+          <fieldset style="border:none;padding:0" class="field">
+            <legend style="font-size:0.875rem;color:var(--txt-sub);margin-bottom:4px">体調</legend>
+            <div class="check-group grp-helper">
+              <div class="check-item"><input type="radio" name="mom" id="mm1" value="良好"><label for="mm1">良好</label></div>
+              <div class="check-item"><input type="radio" name="mom" id="mm2" value="不良"><label for="mm2">不良</label></div>
+              <div class="check-item"><input type="radio" name="mom" id="mm3" value="不在"><label for="mm3">不在</label></div>
+            </div>
+          </fieldset>
+          <div class="mic-row field">
+            <textarea id="f-mom-note" name="mom_note" rows="2"
+                      placeholder="特記事項（音声または入力）"
+                      aria-label="同居家族の状態の特記事項。音声入力するには右のマイクボタンを押してください"></textarea>
+            <button type="button" class="mic-btn"
+                    onclick="startVoice('f-mom-note', this)"
+                    aria-label="同居家族の特記事項の音声入力を開始">🎤</button>
+          </div>
+        </div>
+
+        <!-- 実施内容（ヘルパー記入） -->
+        <div class="card" id="sec-jisshi">
+          <div class="sec-bar sec-helper" role="heading" aria-level="2">実施内容</div>
+          <fieldset style="border:none;padding:0" class="field">
+            <legend style="font-size:0.875rem;color:var(--txt-sub);margin-bottom:4px">
+              実施したサービス（複数選択可）
+            </legend>
+            <!-- サービス種別に応じてJSで動的に切り替え -->
+            <div id="done-checks" class="check-group grp-helper" role="group"
+                 aria-label="実施したサービスをすべてチェックしてください">
+              <!-- 初期表示：家事援助・入浴介助系 -->
+              <div class="check-item"><input type="checkbox" id="sv1" name="done" value="掃除"><label for="sv1">掃除</label></div>
+              <div class="check-item"><input type="checkbox" id="sv2" name="done" value="洗濯"><label for="sv2">洗濯</label></div>
+              <div class="check-item"><input type="checkbox" id="sv3" name="done" value="調理補助"><label for="sv3">調理補助</label></div>
+              <div class="check-item"><input type="checkbox" id="sv4" name="done" value="入浴介助"><label for="sv4">入浴介助</label></div>
+              <div class="check-item"><input type="checkbox" id="sv5" name="done" value="服薬確認"><label for="sv5">服薬確認</label></div>
+              <div class="check-item"><input type="checkbox" id="sv6" name="done" value="その他"><label for="sv6">その他</label></div>
+            </div>
+          </fieldset>
+          <div class="field">
+            <label for="f-undone">未実施の内容とその理由</label>
+            <div class="mic-row">
+              <textarea id="f-undone" name="undone" rows="3"
+                        placeholder="未実施の内容と理由（音声または入力）"
+                        aria-label="未実施の内容とその理由。音声入力するには右のマイクボタンを押してください"></textarea>
+              <button type="button" class="mic-btn"
+                      onclick="startVoice('f-undone', this)"
+                      aria-label="未実施内容と理由の音声入力を開始">🎤</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 医療・投薬関連（医療職記入） -->
+        <div class="card" id="sec-iryo">
+          <div class="sec-bar sec-medical" role="heading" aria-level="2">医療・投薬関連</div>
+          <fieldset style="border:none;padding:0" class="field">
+            <legend style="font-size:0.875rem;color:var(--txt-sub);margin-bottom:4px">処方薬の変更</legend>
+            <div class="check-group grp-medical">
+              <div class="check-item"><input type="radio" name="rx" id="rx1" value="なし"><label for="rx1">なし</label></div>
+              <div class="check-item"><input type="radio" name="rx" id="rx2" value="あり"><label for="rx2">あり</label></div>
+            </div>
+          </fieldset>
+          <div class="mic-row field">
+            <textarea id="f-rx-note" name="rx_note" rows="2"
+                      placeholder="変更内容（音声または入力）"
+                      aria-label="処方薬の変更内容。音声入力するには右のマイクボタンを押してください"></textarea>
+            <button type="button" class="mic-btn"
+                    onclick="startVoice('f-rx-note', this)"
+                    aria-label="処方薬変更内容の音声入力を開始">🎤</button>
+          </div>
+        </div>
+
+        <!-- 申し送り（共通） -->
+        <div class="card">
+          <div class="sec-bar sec-common" role="heading" aria-level="2">申し送り・連絡事項</div>
+          <p class="caution" role="note">
+            緊急度の高い内容は冒頭に【要確認】と記入してください
+          </p>
+          <div class="mic-row">
+            <textarea id="f-okuri" name="okuri" rows="6"
+                      placeholder="次の援助者への申し送り事項（音声または入力）"
+                      aria-label="申し送り・連絡事項。緊急の場合は冒頭に要確認と入力してください。音声入力するには右のマイクボタンを押してください"></textarea>
+            <button type="button" class="mic-btn"
+                    onclick="startVoice('f-okuri', this)"
+                    aria-label="申し送り事項の音声入力を開始">🎤</button>
+          </div>
+        </div>
+
+        <!-- 保存・クリア -->
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn-secondary" onclick="clearForm()">
+            クリア
+          </button>
+          <button type="submit" id="save-btn" class="btn-primary" style="flex:1">
+            記録を保存する
+          </button>
+        </div>
+
+      </form>
+    </main>
+
+    <!-- ===== 過去ログ ===== -->
+    <main id="page-log" class="page"
+          role="main" aria-label="過去ログ画面">
+
+      <div class="card">
+        <h2 class="card-title">絞り込み・並べ替え</h2>
+        <div class="filter-row">
+          <div>
+            <label for="filter-type">サービス種別</label>
+            <select id="filter-type" onchange="renderLog()"
+                    aria-label="サービス種別で絞り込み">
+              <option value="">すべて</option>
+              <option>家事援助</option>
+              <option>入浴介助</option>
+              <option>訪問看護</option>
+              <option>訪問鍼灸</option>
+              <option>同行援護</option>
+              <option>訪問診療</option>
+              <option>訪問服薬指導</option>
+              <option>訪問リハビリ</option>
+              <option>通院介助</option>
+              <option>就労支援特別事業</option>
+              <option>その他</option>
+            </select>
+          </div>
+          <div>
+            <label for="filter-subject">対象者</label>
+            <select id="filter-subject" onchange="renderLog()"
+                    aria-label="対象者で絞り込み">
+              <option value="">全員</option>
+              <option value="一郎">一郎</option>
+              <option value="花子">花子</option>
+            </select>
+          </div>
+          <div>
+            <label for="filter-sort">並べ替え</label>
+            <select id="filter-sort" onchange="renderLog()"
+                    aria-label="日付の並べ替え">
+              <option value="new">新しい順</option>
+              <option value="old">古い順</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div id="log-list" role="list" aria-label="過去の記録一覧"
+           aria-live="polite"></div>
+
+    </main>
+
+  </div><!-- /#app -->
+
+  <!-- ===== 詳細モーダル ===== -->
+  <div id="modal-overlay" role="dialog" aria-modal="true"
+       aria-labelledby="modal-title">
+    <div id="modal-box">
+      <h2 id="modal-title" class="card-title" style="margin-bottom:12px">記録の詳細</h2>
+      <div id="modal-content"></div>
+      <div style="display:flex;gap:8px;margin-top:14px">
+        <button class="btn-secondary" style="flex:1"
+                onclick="printRecord()"
+                aria-label="この記録を印刷またはPDF保存します">印刷・PDF保存</button>
+        <button class="btn-secondary" style="flex:1"
+                onclick="closeModal()">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 印刷専用エリア（@media printのみ表示） ===== -->
+  <div id="print-area" aria-hidden="true"></div>
+
+  <script>
+    /* ─── 定数 ─────────────────────────────────────── */
+    const STORE_KEY   = 'hikitsugi_v2';
+    const SIX_MONTHS  = 180 * 24 * 60 * 60 * 1000;
+    const MEDICAL_SVC = new Set(['訪問看護','訪問鍼灸','訪問診療','訪問服薬指導','訪問リハビリ']);
+
+    /* 週間定例スケジュール（0=日、1=月、…、6=土） */
+    const SCHEDULE = {
+      1: [
+        { time: '10:15–11:00', svc: '訪問鍼灸' },
+        { time: '10:30–12:00', svc: '家事援助' },
+      ],
+      2: [
+        { time: '11:20–12:40', svc: '訪問看護' },
+        { time: '13:30–14:30', svc: '本人：家事援助' },
+        { time: '14:30–15:30', svc: '家族：家事援助' },
+        { time: '15:30–16:30', svc: '入浴介助' },
+      ],
+      3: [
+        { time: '9:00–13:00',  svc: '同行援護' },
+        { time: '12:20–13:20', svc: '家族：訪問リハ' },
+        { time: '16:00–17:00', svc: '家事援助' },
+        { time: '17:00–18:00', svc: '入浴介助' },
+      ],
+      4: [
+        { time: '11:30–12:30', svc: '訪問診療（第1・3木）' },
+      ],
+      5: [
+        { time: '9:00–10:00',  svc: '訪問服薬指導（第1・3金）' },
+        { time: '12:50–13:50', svc: '入浴介助' },
+        { time: '13:50–14:50', svc: '家事援助' },
+        { time: '16:00–16:30', svc: '訪問鍼灸' },
+      ],
+      6: [
+        { time: '12:00–13:00', svc: '家族：買い物同行' },
+      ],
+      0: [
+        { time: '13:00–14:30', svc: '家族：訪問リハ' },
+        { time: '14:30–15:20', svc: '本人：訪問リハ' },
+        { time: '15:30–16:30', svc: '本人：家事援助' },
+        { time: '16:30–17:30', svc: '入浴介助' },
+        { time: '17:30–18:00', svc: '家族：家事援助' },
+      ],
+    };
+
+    /* ─── ストレージ ─────────────────────────────── */
+    function getRecords() {
+      try {
+        const raw = localStorage.getItem(STORE_KEY);
+        if (!raw) return [];
+        const all = JSON.parse(raw);
+        const cutoff = Date.now() - SIX_MONTHS;
+        return all.filter(r => r.savedAt >= cutoff);
+      } catch (e) { return []; }
+    }
+
+    function saveRecords(arr) {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(arr)); }
+      catch (e) { announce('保存に失敗しました。ストレージの空き容量を確認してください。'); }
+    }
+
+    /* ─── aria-live アナウンス ──────────────────── */
+    function announce(msg) {
+      const el = document.getElementById('live-region');
+      el.textContent = '';
+      requestAnimationFrame(() => { el.textContent = msg; });
+    }
+
+    /* ─── ページ切り替え ─────────────────────────── */
+    function showPage(name) {
+      ['home', 'form', 'log'].forEach(p => {
+        const page = document.getElementById('page-' + p);
+        const tab  = document.getElementById('tab-' + p);
+        const active = (p === name);
+        page.classList.toggle('active', active);
+        tab.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      if (name === 'home') renderHome();
+      if (name === 'log')  renderLog();
+      /* VoiceOver向け：新しいページの最初のフォーカス可能要素へ移動 */
+      const firstFocusable = document.getElementById('page-' + name)
+        .querySelector('button, input, select, textarea, [href], [tabindex]:not([tabindex="-1"])');
+      if (firstFocusable) setTimeout(() => firstFocusable.focus(), 80);
+    }
+
+    /* ─── バッジHTML ─────────────────────────────── */
+    function svcBadge(svc) {
+      let cls;
+      if (MEDICAL_SVC.has(svc))         cls = 'badge-medical';
+      else if (svc === '就労支援特別事業') cls = 'badge-work';
+      else                               cls = 'badge-helper';
+      return `<span class="badge ${cls}">${escHtml(svc || '種別不明')}</span>`;
+    }
+
+    /* ─── ホーム画面描画 ─────────────────────────── */
+    function renderHome() {
+      const records = getRecords();
+
+      /* 対象者ごとに最新記録を取得 */
+      function lastOf(subj) {
+        const filtered = records.filter(r => (r.subject || '一郎') === subj);
+        return filtered.length > 0 ? filtered[filtered.length - 1] : null;
+      }
+
+      function fillOkuri(elId, prev) {
+        const el = document.getElementById(elId);
+        if (prev && prev.okuri && prev.okuri.trim()) {
+          el.className = 'prev-box';
+          el.innerHTML =
+            `<div class="prev-meta">${escHtml(prev.date)}　${svcBadge(prev.svctype)}</div>` +
+            `<div class="prev-body">${escHtml(prev.okuri)}</div>`;
+        } else {
+          el.className = 'alert-none';
+          el.textContent = '申し送り事項の記録がありません';
+        }
+      }
+
+      function fillMiss(elId, prev) {
+        const el = document.getElementById(elId);
+        if (prev && prev.undone && prev.undone.trim()) {
+          el.className = 'alert-warn';
+          el.innerHTML =
+            `<div style="font-size:0.8125rem;font-weight:600;color:#7a5c00;margin-bottom:6px">` +
+            `${escHtml(prev.date)}　${svcBadge(prev.svctype)}</div>` +
+            `<div>${escHtml(prev.undone)}</div>`;
+        } else {
+          el.className = 'alert-none';
+          el.textContent = '未実施ケアの記録がありません';
+        }
+      }
+
+      fillOkuri('prev-okuri-ichiro',   lastOf('一郎'));
+      fillMiss ('prev-miss-ichiro',    lastOf('一郎'));
+      fillOkuri('prev-okuri-hanako', lastOf('花子'));
+      fillMiss ('prev-miss-hanako',  lastOf('花子'));
+
+      /* 今日のスケジュール */
+      const dow = new Date().getDay();
+      const sc  = SCHEDULE[dow] || [];
+      const schedEl = document.getElementById('today-sched');
+      if (sc.length === 0) {
+        schedEl.innerHTML =
+          '<p style="font-size:0.9375rem;color:var(--txt-sub)">本日の定例訪問はありません</p>';
+      } else {
+        schedEl.innerHTML = sc.map(item =>
+          `<div class="sched-row">` +
+          `<span class="sched-time">${item.time}</span>` +
+          `${svcBadge(item.svc)}` +
+          `</div>`
+        ).join('');
+      }
+    }
+
+    /* ─── 過去ログ描画 ───────────────────────────── */
+    function renderLog() {
+      const type    = document.getElementById('filter-type').value;
+      const sort    = document.getElementById('filter-sort').value;
+      const subject = document.getElementById('filter-subject').value;
+
+      let records = getRecords();
+      if (type)    records = records.filter(r => r.svctype === type);
+      if (subject) records = records.filter(r => (r.subject || '一郎') === subject);
+
+      records.sort((a, b) => {
+        const da = a.savedAt || 0;
+        const db = b.savedAt || 0;
+        return sort === 'new' ? db - da : da - db;
+      });
+
+      const el = document.getElementById('log-list');
+      if (records.length === 0) {
+        el.innerHTML =
+          '<p style="font-size:0.9375rem;color:var(--txt-sub);padding:8px 0">' +
+          '該当する記録がありません</p>';
+        return;
+      }
+
+      el.innerHTML = records.map((r, i) => {
+        const timeStr = [r.start, r.end].filter(Boolean).join('～');
+        return `<div class="log-item" role="listitem">` +
+          `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">` +
+          `<span class="log-meta">${escHtml(r.date)}${timeStr ? '　' + escHtml(timeStr) : ''}</span>` +
+          `${svcBadge(r.svctype)}` +
+          `</div>` +
+          `<div class="log-staff">${escHtml(r.staff || r.office || '（担当者不明）')}` +
+          `　<span style="font-size:0.8125rem;color:var(--txt-sub)">${escHtml(r.subject || '一郎')}</span></div>` +
+          (r.okuri   ? `<div class="log-snippet">${escHtml(r.okuri)}</div>` : '') +
+          (r.undone  ? `<div class="log-snippet" style="color:var(--danger)">未実施：${escHtml(r.undone)}</div>` : '') +
+          `<div style="display:flex;gap:8px;margin-top:4px">` +
+          `<button class="btn-secondary" style="font-size:0.875rem;padding:7px 12px"` +
+          ` onclick='viewDetail("${escAttr(r.id)}")'` +
+          ` aria-label="${escHtml(r.date)}の記録を詳細表示">詳細</button>` +
+          `<button class="btn-secondary" style="font-size:0.875rem;padding:7px 12px"` +
+          ` onclick='editRecord("${escAttr(r.id)}")'` +
+          ` aria-label="${escHtml(r.date)}の記録を編集">編集</button>` +
+          `<button class="btn-danger" style="font-size:0.875rem;padding:7px 12px"` +
+          ` onclick='deleteRecord("${escAttr(r.id)}")'` +
+          ` aria-label="${escHtml(r.date)}の記録を削除">削除</button>` +
+          `</div></div>`;
+      }).join('');
+    }
+
+    /* ─── 詳細モーダル ───────────────────────────── */
+    function viewDetail(id) {
+      const r = getRecords().find(x => x.id === id);
+      if (!r) return;
+      currentPrintRecord = id;  // 印刷対象として記憶
+
+      const rows = [
+        ['日付',         r.date],
+        ['対象者',       r.subject || '一郎'],
+        ['開始',         r.start],
+        ['終了',         r.end],
+        ['事業所',       r.office],
+        ['担当者',       r.staff],
+        ['サービス種別', r.svctype],
+        ['体調全般',     r.condition],
+        ['気分・精神状態', r.mood],
+        ['食事・水分摂取', r.food],
+        ['疼痛・痺れ',   r.pain],
+        ['疼痛内容',     r.pain_note],
+        ['転倒・ヒヤリ', r.fall],
+        ['転倒内容',     r.fall_note],
+        ['見えにくさ',   r.vision],
+        ['視覚困りごと', r.vision_note],
+        ['体温',         r.temp ? r.temp + ' ℃' : ''],
+        ['血圧',         (r.bph && r.bpl) ? r.bph + '/' + r.bpl + ' mmHg' : ''],
+        ['脈拍',         r.pulse ? r.pulse + ' 回/分' : ''],
+        ['酸素飽和度',   r.spo2  ? r.spo2  + ' %'    : ''],
+        ['同居家族の体調',   r.mom],
+        ['同居家族特記',     r.mom_note],
+        /* 花子専用 */
+        ['体調（花子）',          r.s_condition],
+        ['気分（花子）',          r.s_mood],
+        ['食事（花子）',          r.s_food],
+        ['動悸・胸部症状',          r.s_cardiac ? r.s_cardiac + (r.cardiac_note ? '：' + r.cardiac_note : '') : ''],
+        ['腰痛・股関節痛（右）',    r.s_pain_joint ? r.s_pain_joint + (r.joint_note ? '：' + r.joint_note : '') : ''],
+        ['疼痛・痺れ（花子）',    r.s_pain ? r.s_pain + (r.spain_note ? '：' + r.spain_note : '') : ''],
+        ['転倒・ヒヤリ（花子）',  r.s_fall ? r.s_fall + (r.sfall_note ? '：' + r.sfall_note : '') : ''],
+        ['実施サービス', (r.done || []).join('、')],
+        ['未実施・理由', r.undone],
+        ['処方薬変更',   r.rx],
+        ['変更内容',     r.rx_note],
+        ['申し送り事項', r.okuri],
+      ].filter(([, v]) => v);
+
+      document.getElementById('modal-content').innerHTML =
+        `<p style="margin-bottom:10px">${escHtml(r.date)}　${svcBadge(r.svctype)}</p>` +
+        `<table class="detail-table" aria-label="記録の詳細">` +
+        rows.map(([k, v]) =>
+          `<tr><td class="dt-key">${escHtml(k)}</td>` +
+          `<td class="dt-val">${escHtml(v)}</td></tr>`
+        ).join('') +
+        `</table>`;
+
+      const overlay = document.getElementById('modal-overlay');
+      overlay.classList.add('open');
+      /* フォーカスをモーダル内の閉じるボタンへ */
+      setTimeout(() => {
+        overlay.querySelector('button').focus();
+      }, 80);
+    }
+
+    function closeModal() {
+      document.getElementById('modal-overlay').classList.remove('open');
+      /* フォーカスを過去ログの先頭へ戻す */
+      const firstItem = document.querySelector('#log-list button');
+      if (firstItem) firstItem.focus();
+    }
+
+    /* ─── 印刷・PDF出力 ──────────────────────────── */
+    // サービス種別ごとに印刷するセクション（SECTION_RULESと同一定義）
+    const PRINT_RULES = {
+      vital:  ['訪問看護', '訪問診療', '訪問リハビリ'],
+      haha:   ['家事援助', '入浴介助', '訪問看護', '訪問鍼灸',
+               '訪問診療', '訪問服薬指導', '訪問リハビリ', 'その他'],
+      iryo:   ['訪問看護', '訪問鍼灸', '訪問診療', '訪問服薬指導'],
+    };
+
+    // 現在モーダルに表示中の記録IDを保持
+    let currentPrintRecord = null;
+
+    function row(key, val) {
+      if (!val) return '';
+      return '<tr><td class="p-key">' + escHtml(key) + '</td>' +
+             '<td class="p-val">' + escHtml(val) + '</td></tr>';
+    }
+
+    function rowFull(val) {
+      if (!val) return '';
+      return '<tr><td class="p-val p-full" colspan="2">' + escHtml(val) + '</td></tr>';
+    }
+
+    function secBar(label, cls) {
+      return '<div class="p-sec-bar ' + cls + '">' + escHtml(label) + '</div>';
+    }
+
+    function buildPrintArea(r) {
+      const svc     = r.svctype || '';
+      const showVital = PRINT_RULES.vital.includes(svc) || svc === '';
+      const showHaha  = PRINT_RULES.haha.includes(svc)  || svc === '';
+      const showIryo  = PRINT_RULES.iryo.includes(svc)  || svc === '';
+
+      // 時刻文字列
+      const timeStr = [r.start, r.end].filter(Boolean).join(' ～ ');
+      // 実施サービス
+      const doneStr = (r.done || []).join('　');
+      // バッジ用
+      const svcCls = MEDICAL_SVC.has(svc) ? 'p-sec-medical'
+                   : svc === '就労支援特別事業' ? 'p-sec-work'
+                   : 'p-sec-helper';
+
+      const isHanako = (r.subject || '一郎') === '花子';
+      let html = '<h1>引き継ぎ連絡票　対象：' + escHtml(r.subject || '一郎') + '</h1>';
+
+      /* ── 基本情報（共通） ── */
+      html += '<div class="p-section">' +
+        secBar('基本情報', 'p-sec-common') +
+        '<table class="p-table">' +
+        '<tr>' +
+          '<td class="p-key">日付・曜日</td>' +
+          '<td class="p-val">' + escHtml(r.date) + '</td>' +
+          '<td class="p-key">訪問時間</td>' +
+          '<td class="p-val">' + escHtml(timeStr) + '</td>' +
+        '</tr>' +
+        '<tr>' +
+          '<td class="p-key">事業所名</td>' +
+          '<td class="p-val">' + escHtml(r.office || '') + '</td>' +
+          '<td class="p-key">担当者氏名</td>' +
+          '<td class="p-val">' + escHtml(r.staff || '') + '</td>' +
+        '</tr>' +
+        '<tr>' +
+          '<td class="p-key">サービス種別</td>' +
+          '<td class="p-val" colspan="3">' + escHtml(svc) + '</td>' +
+        '</tr>' +
+        '</table></div>';
+
+      /* ── 本人の状態（対象者で切り替え） ── */
+      if (!isHanako) {
+        const visionStr = [r.vision, r.vision_note].filter(Boolean).join('　');
+        const painStr   = r.pain === 'あり' && r.pain_note ? 'あり：' + r.pain_note : (r.pain || '');
+        const fallStr   = r.fall === 'あり' && r.fall_note ? 'あり：' + r.fall_note : (r.fall || '');
+        html += '<div class="p-section">' +
+          secBar('本人の状態（一郎）', 'p-sec-helper') +
+          '<table class="p-table">' +
+          row('体調全般',     r.condition) +
+          row('気分・精神状態', r.mood) +
+          row('食事・水分摂取', r.food) +
+          row('疼痛・痺れ等',  painStr) +
+          row('転倒・ヒヤリ',  fallStr) +
+          row('見えにくさ・視覚的困りごと', visionStr) +
+          '</table></div>';
+      } else {
+        const cardiacStr   = r.s_cardiac === 'あり' && r.cardiac_note ? 'あり：' + r.cardiac_note : (r.s_cardiac || '');
+        const jointStr     = r.s_pain_joint ? r.s_pain_joint + (r.joint_note ? '：' + r.joint_note : '') : '';
+        const spainStr     = r.s_pain === 'あり' && r.spain_note ? 'あり：' + r.spain_note : (r.s_pain || '');
+        const sfallStr     = r.s_fall === 'あり' && r.sfall_note ? 'あり：' + r.sfall_note : (r.s_fall || '');
+        html += '<div class="p-section">' +
+          secBar('本人の状態（花子）', 'p-sec-helper') +
+          '<table class="p-table">' +
+          row('体調全般',             r.s_condition) +
+          row('気分・精神状態',       r.s_mood) +
+          row('食事・水分摂取',       r.s_food) +
+          row('動悸・胸部症状',       cardiacStr) +
+          row('腰痛・股関節痛（右）', jointStr) +
+          row('疼痛・痺れ等',         spainStr) +
+          row('転倒・ヒヤリ',         sfallStr) +
+          '</table></div>';
+      }
+
+      /* ── バイタル（医療職記入）── 非表示なら出力しない */
+      if (showVital) {
+        const bpStr = (r.bph && r.bpl) ? r.bph + '/' + r.bpl + ' mmHg' : '';
+        html += '<div class="p-section">' +
+          secBar('バイタル記録', 'p-sec-medical') +
+          '<table class="p-table"><tr class="p-vital-row">' +
+          '<td class="p-key">体温</td><td class="p-val">' + escHtml(r.temp ? r.temp + ' ℃' : '') + '</td>' +
+          '<td class="p-key">血圧</td><td class="p-val">' + escHtml(bpStr) + '</td>' +
+          '<td class="p-key">脈拍</td><td class="p-val">' + escHtml(r.pulse ? r.pulse + ' 回/分' : '') + '</td>' +
+          '<td class="p-key">SpO₂</td><td class="p-val">' + escHtml(r.spo2 ? r.spo2 + ' %' : '') + '</td>' +
+          '</tr></table></div>';
+      }
+
+      /* ── 同居家族の状態（ヘルパー記入）── 非表示なら出力しない */
+      if (showHaha && !isHanako) {
+        const momStr = [r.mom, r.mom_note].filter(Boolean).join('　');
+        html += '<div class="p-section">' +
+          secBar('同居家族の状態', 'p-sec-helper') +
+          '<table class="p-table">' +
+          row('体調', momStr) +
+          '</table></div>';
+      }
+
+      /* ── 実施内容（ヘルパー記入） ── */
+      html += '<div class="p-section">' +
+        secBar('実施内容', 'p-sec-helper') +
+        '<table class="p-table">' +
+        row('実施サービス', doneStr) +
+        row('未実施・理由',  r.undone) +
+        '</table></div>';
+
+      /* ── 医療・投薬（医療職記入）── 非表示なら出力しない */
+      if (showIryo) {
+        const rxStr = r.rx === 'あり' && r.rx_note
+                      ? 'あり：' + r.rx_note : (r.rx || '');
+        html += '<div class="p-section">' +
+          secBar('医療・投薬関連', 'p-sec-medical') +
+          '<table class="p-table">' +
+          row('処方薬の変更', rxStr) +
+          '</table></div>';
+      }
+
+      /* ── 申し送り（共通） ── */
+      html += '<div class="p-section">' +
+        secBar('申し送り・連絡事項（次の援助者へ）', 'p-sec-common') +
+        '<table class="p-table">' +
+        '<tr><td class="p-val p-okuri-val" colspan="2">' +
+        escHtml(r.okuri || '') + '</td></tr>' +
+        '</table></div>';
+
+      /* ── 欄外注記 ── */
+      html += '<p class="p-note">※ 緊急度の高い内容には「【要確認】」と記入してください。</p>';
+
+      return html;
+    }
+
+    function printRecord() {
+      if (!currentPrintRecord) return;
+      const r = getRecords().find(x => x.id === currentPrintRecord);
+      if (!r) return;
+
+      document.getElementById('print-area').innerHTML = buildPrintArea(r);
+
+      // PDF保存時のファイル名を「日付_開始時刻_担当者.pdf」にするため
+      // window.print()前後でdocument.titleを一時変更する
+      const datePart  = (r.date  || '').replace(/-/g, '');        // 例: 20250426
+      const timePart  = (r.start || '').replace(/:/g, '');        // 例: 1115
+      const staffPart = (r.staff || r.office || '').replace(/[/\\:*?"<>|\s]/g, '_'); // ファイル名不可文字を_に
+      const parts     = [datePart, timePart, staffPart].filter(Boolean);
+      const fileName  = parts.join('_') || '引き継ぎ連絡票';
+
+      const originalTitle  = document.title;
+      document.title = fileName;
+
+      announce('印刷ダイアログを開きます。PDFで保存するとファイル名は' + fileName + 'になります。');
+
+      setTimeout(() => {
+        window.print();
+        // 印刷ダイアログを閉じた後にtitleを元に戻す
+        // afterprint イベントで確実に復元
+        const restore = () => {
+          document.title = originalTitle;
+          window.removeEventListener('afterprint', restore);
+        };
+        window.addEventListener('afterprint', restore);
+        // afterprintが発火しないブラウザへの保険（3秒後に復元）
+        setTimeout(() => { document.title = originalTitle; }, 3000);
+      }, 150);
+    }
+
+    /* ─── 編集モード状態 ──────────────────────────── */
+    let editingId = null;
+
+    /* ─── 編集 ─────────────────────────────────────── */
+    function editRecord(id) {
+      const r = getRecords().find(x => x.id === id);
+      if (!r) return;
+      editingId = id;
+      currentPrintRecord = id;
+
+      const form = document.getElementById('record-form');
+      form.reset();
+
+      // 基本情報
+      document.getElementById('f-date').value   = r.date   || '';
+      document.getElementById('f-start').value  = r.start  || '';
+      document.getElementById('f-end').value    = r.end    || '';
+      document.getElementById('f-staff').value  = r.staff  || '';
+      // f-office はupdateSubject()→updateOffice()で選択肢が再構築されるため
+      // updateSubject呼び出し後に値をセットする（後述）
+
+      function setRadio(name, val) {
+        if (!val) return;
+        const el = form.querySelector(`input[name="${name}"][value="${CSS.escape(val)}"]`);
+        if (el) el.checked = true;
+      }
+
+      // 対象者を先に選択してフォーム表示・事業所選択肢を更新
+      setRadio('subject', r.subject || '一郎');
+      updateSubject();
+      // updateOffice後に事業所名の選択値を復元
+      const officeEl = document.getElementById('f-office');
+      if (officeEl) officeEl.value = r.office || '';
+
+      // サービス種別を選択して実施内容を更新
+      setRadio('svctype', r.svctype);
+      updateDoneChecks();
+
+      // 一郎用フィールド
+      setRadio('condition', r.condition);
+      setRadio('mood',      r.mood);
+      setRadio('food',      r.food);
+      setRadio('pain',      r.pain);
+      if (document.getElementById('f-pain-note'))   document.getElementById('f-pain-note').value   = r.pain_note   || '';
+      setRadio('fall', r.fall);
+      if (document.getElementById('f-fall-note'))   document.getElementById('f-fall-note').value   = r.fall_note   || '';
+      setRadio('vision', r.vision);
+      if (document.getElementById('f-vision-note')) document.getElementById('f-vision-note').value = r.vision_note || '';
+
+      // バイタル
+      document.getElementById('f-temp').value  = r.temp  || '';
+      document.getElementById('f-bph').value   = r.bph   || '';
+      document.getElementById('f-bpl').value   = r.bpl   || '';
+      document.getElementById('f-pulse').value = r.pulse || '';
+      if (document.getElementById('f-spo2')) document.getElementById('f-spo2').value = r.spo2 || '';
+
+      // 同居家族の状態
+      setRadio('mom', r.mom);
+      if (document.getElementById('f-mom-note')) document.getElementById('f-mom-note').value = r.mom_note || '';
+
+      // 実施内容
+      (r.done || []).forEach(val => {
+        const cb = form.querySelector(`input[name="done"][value="${CSS.escape(val)}"]`);
+        if (cb) cb.checked = true;
+      });
+      document.getElementById('f-undone').value = r.undone || '';
+
+      // 医療・投薬
+      setRadio('rx', r.rx);
+      if (document.getElementById('f-rx-note')) document.getElementById('f-rx-note').value = r.rx_note || '';
+
+      // 申し送り
+      document.getElementById('f-okuri').value = r.okuri || '';
+
+      // 花子専用フィールド
+      setRadio('s_condition',  r.s_condition);
+      setRadio('s_mood',       r.s_mood);
+      setRadio('s_food',       r.s_food);
+      setRadio('s_cardiac',    r.s_cardiac);
+      if (document.getElementById('f-cardiac-note')) document.getElementById('f-cardiac-note').value = r.cardiac_note || '';
+      setRadio('s_pain_joint', r.s_pain_joint);
+      if (document.getElementById('f-joint-note'))   document.getElementById('f-joint-note').value   = r.joint_note   || '';
+      setRadio('s_pain',       r.s_pain);
+      if (document.getElementById('f-spain-note'))   document.getElementById('f-spain-note').value   = r.spain_note   || '';
+      setRadio('s_fall',       r.s_fall);
+      if (document.getElementById('f-sfall-note'))   document.getElementById('f-sfall-note').value   = r.sfall_note   || '';
+
+      // フォームUI を編集モードに
+      const lbl = document.getElementById('form-mode-label');
+      if (lbl) lbl.textContent = '記録を編集中（' + r.date + '　' + (r.subject || '一郎') + '　' + (r.svctype || '') + '）';
+      const btn = document.getElementById('save-btn');
+      if (btn) btn.textContent = '変更を保存する';
+
+      showPage('form');
+      announce('編集モードです。' + r.date + '　' + (r.subject || '一郎') + '　' + (r.svctype || '') + 'の記録を読み込みました。修正後、変更を保存するボタンを押してください。');
+    }
+
+    /* ─── 削除 ───────────────────────────────────── */
+    function deleteRecord(id) {
+      if (!confirm('この記録を削除しますか？\nこの操作は元に戻せません。')) return;
+      const records = getRecords().filter(r => r.id !== id);
+      saveRecords(records);
+      announce('記録を削除しました');
+      renderLog();
+    }
+
+    /* ─── フォーム保存 ───────────────────────────── */
+    function saveRecord(e) {
+      e.preventDefault();
+      const form    = document.getElementById('record-form');
+      const dateVal = document.getElementById('f-date').value;
+
+      if (!dateVal) {
+        announce('日付を入力してください');
+        document.getElementById('f-date').focus();
+        return;
+      }
+
+      const svcSel  = form.querySelector('input[name="svctype"]:checked');
+      const doneCbs = [...form.querySelectorAll('input[name="done"]:checked')]
+                        .map(c => c.value);
+
+      const rec = {
+        id:        Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+        savedAt:   Date.now(),
+        date:      dateVal,
+        start:     document.getElementById('f-start').value,
+        end:       document.getElementById('f-end').value,
+        office:    document.getElementById('f-office').value.trim(),
+        staff:     document.getElementById('f-staff').value.trim(),
+        subject:   valOf(form, 'subject') || '一郎',
+        svctype:   svcSel ? svcSel.value : '',
+        condition: valOf(form, 'condition'),
+        mood:      valOf(form, 'mood'),
+        food:      valOf(form, 'food'),
+        pain:      valOf(form, 'pain'),
+        pain_note: document.getElementById('f-pain-note').value.trim(),
+        fall:      valOf(form, 'fall'),
+        fall_note: document.getElementById('f-fall-note').value.trim(),
+        vision:    valOf(form, 'vision'),
+        vision_note: document.getElementById('f-vision-note').value.trim(),
+        /* 花子専用フィールド */
+        s_condition:  valOf(form, 's_condition'),
+        s_mood:       valOf(form, 's_mood'),
+        s_food:       valOf(form, 's_food'),
+        s_cardiac:    valOf(form, 's_cardiac'),
+        cardiac_note: document.getElementById('f-cardiac-note') ? document.getElementById('f-cardiac-note').value.trim() : '',
+        s_pain_joint: valOf(form, 's_pain_joint'),
+        joint_note:   document.getElementById('f-joint-note') ? document.getElementById('f-joint-note').value.trim() : '',
+        s_pain:       valOf(form, 's_pain'),
+        spain_note:   document.getElementById('f-spain-note') ? document.getElementById('f-spain-note').value.trim() : '',
+        s_fall:       valOf(form, 's_fall'),
+        sfall_note:   document.getElementById('f-sfall-note') ? document.getElementById('f-sfall-note').value.trim() : '',
+        temp:      document.getElementById('f-temp').value.trim(),
+        bph:       document.getElementById('f-bph').value.trim(),
+        bpl:       document.getElementById('f-bpl').value.trim(),
+        pulse:     document.getElementById('f-pulse').value.trim(),
+        spo2:      document.getElementById('f-spo2') ? document.getElementById('f-spo2').value.trim() : '',
+        mom:       valOf(form, 'mom'),
+        mom_note:  document.getElementById('f-mom-note').value.trim(),
+        done:      doneCbs,
+        undone:    document.getElementById('f-undone').value.trim(),
+        rx:        valOf(form, 'rx'),
+        rx_note:   document.getElementById('f-rx-note').value.trim(),
+        okuri:     document.getElementById('f-okuri').value.trim(),
+      };
+
+      const records = getRecords();
+      if (editingId) {
+        const idx = records.findIndex(x => x.id === editingId);
+        if (idx !== -1) {
+          rec.id       = records[idx].id;
+          rec.savedAt  = records[idx].savedAt;
+          rec.editedAt = Date.now();
+          records[idx] = rec;
+        }
+        saveRecords(records);
+        announce('記録を更新しました。');
+      } else {
+        records.push(rec);
+        saveRecords(records);
+        announce('記録を保存しました。ホーム画面に最新の申し送り事項が表示されます。');
+      }
+      clearForm();
+      showPage(editingId ? 'log' : 'home');
+    }
+
+    function valOf(form, name) {
+      const el = form.querySelector(`input[name="${name}"]:checked`);
+      return el ? el.value : '';
+    }
+
+    /* ─── 対象者連動：フォーム切り替え ────────────────── */
+    /* ─── 事業所データ ───────────────────────────── */
+    const OFFICES = {
+      // 一郎のみ利用
+      ichiro: [
+        { value: 'A同行援護事業所（一郎専用）', label: 'A同行援護事業所（一郎専用）' },
+        { value: 'B訪問介護事業所（一郎専用）',               label: 'B訪問介護事業所（一郎専用）' },
+        { value: 'Cヘルパーステーション（一郎専用）',                 label: 'Cヘルパーステーション（一郎専用）' },
+        { value: 'D区立福祉センター（一郎専用）',       label: 'D区立福祉センター（一郎専用）' },
+      ],
+      // 花子のみ利用
+      hanako: [
+        { value: 'Eケアプランセンター（花子専用）', label: 'Eケアプランセンター（花子専用）' },
+      ],
+      // 両方が利用
+      both: [
+        { value: 'F総合介護',                     label: 'F総合介護' },
+        { value: 'Gケアサービス',                       label: 'Gケアサービス' },
+        { value: 'H訪問介護',                 label: 'H訪問介護' },
+        { value: 'I訪問看護ステーション銀座',   label: 'I訪問看護ステーション銀座' },
+        { value: 'J訪問看護ステーション四谷',   label: 'J訪問看護ステーション四谷' },
+        { value: 'Kクリニック',                 label: 'Kクリニック' },
+        { value: 'L調剤薬局',               label: 'L調剤薬局' },
+        { value: 'M株式会社',                   label: 'M株式会社' },
+      ],
+    };
+
+    function updateOffice(subj, currentVal) {
+      const isHanako = subj === '花子';
+      const sel = document.getElementById('f-office');
+      if (!sel) return;
+
+      // 対象者に応じた選択肢を組み立て
+      const options = [
+        ...OFFICES.both,
+        ...(isHanako ? OFFICES.hanako : OFFICES.ichiro),
+      ].sort((a, b) => a.label.localeCompare(b.label, 'ja'));
+
+      sel.innerHTML =
+        '<option value="">-- 選択してください --</option>' +
+        options.map(o =>
+          `<option value="${escHtml(o.value)}"` +
+          (o.value === currentVal ? ' selected' : '') +
+          `>${escHtml(o.label)}</option>`
+        ).join('');
+    }
+
+    function updateSubject() {
+      const form    = document.getElementById('record-form');
+      const subjSel = form.querySelector('input[name="subject"]:checked');
+      const subj    = subjSel ? subjSel.value : '一郎';
+      const isHanako = subj === '花子';
+
+      // 一郎用・花子用の本人状態セクションを切り替え
+      const ichiroSec   = document.getElementById('sec-honnin');
+      const hanakoSec = document.getElementById('sec-honnin-hanako');
+      ichiroSec.style.display   = isHanako ? 'none' : '';
+      hanakoSec.style.display = isHanako ? '' : 'none';
+
+      // 一郎用セクション内inputのdisabled制御
+      ichiroSec.querySelectorAll('input,textarea').forEach(el => { el.disabled = isHanako; });
+      hanakoSec.querySelectorAll('input,textarea').forEach(el => { el.disabled = !isHanako; });
+
+      // ※ 同居家族の状態（sec-haha）はupdateDoneChecks()が
+      //   対象者×サービス種別の2条件で制御するためここでは触らない
+
+      // サービス種別の表示切り替え（一郎専用・花子専用）
+      document.querySelectorAll('.svc-ichiro-only').forEach(el => {
+        el.style.display = isHanako ? 'none' : '';
+        const inp = el.querySelector('input');
+        if (inp) { inp.disabled = isHanako; if (isHanako && inp.checked) inp.checked = false; }
+      });
+      document.querySelectorAll('.svc-hanako-only').forEach(el => {
+        el.style.display = isHanako ? '' : 'none';
+        const inp = el.querySelector('input');
+        if (inp) { inp.disabled = !isHanako; if (!isHanako && inp.checked) inp.checked = false; }
+      });
+
+      // サービス種別の実施内容を更新（選択状態はリセットしない）
+      updateDoneChecks();
+
+      // 事業所選択肢を対象者に合わせて更新（現在の選択値は保持）
+      const currentOffice = document.getElementById('f-office')?.value || '';
+      updateOffice(subj, currentOffice);
+
+      announce(isHanako
+        ? '花子さんの記録モードに切り替えました。事業所名の選択肢が切り替わりました。'
+        : '一郎さんの記録モードに切り替えました。事業所名の選択肢が切り替わりました。');
+    }
+
+    /* ─── サービス種別連動：実施内容チェック項目切り替え ── */
+    const DONE_ITEMS = {
+      // ── 家事援助（デフォルト） ──────────────────────────
+      _default: [
+        '掃除', '洗濯', '調理補助', '買い物', '服薬確認', 'その他'
+      ],
+      '家事援助': [
+        '掃除', '洗濯', '調理補助', '買い物', '服薬確認', 'その他'
+      ],
+      // ── 入浴介助 ────────────────────────────────────────
+      '入浴介助': [
+        '全身浴介助', '部分浴（手浴・足浴）', '清拭', '洗髪', '更衣介助', 'その他'
+      ],
+      // ── 同行援護（水曜定例：眼科・整形外科を隔週） ────────
+      '同行援護': [
+        '外出付き添い・移動介助',
+        '通院同行（眼科）',
+        '通院同行（整形外科）',
+        '情報提供・代読・代筆',
+        '公共交通機関利用介助',
+        '待合室での介助・サポート',
+        '処方箋・薬局対応',
+        'その他'
+      ],
+      // ── 訪問看護 ────────────────────────────────────────
+      '訪問看護': [
+        'バイタル測定', '処置・医療的ケア', '服薬管理・確認',
+        '清拭・部分浴', '相談・保健指導', 'その他'
+      ],
+      // ── 訪問鍼灸 ────────────────────────────────────────
+      '訪問鍼灸': [
+        '鍼治療', '灸治療', '全身調整', 'その他'
+      ],
+      // ── 訪問診療 ────────────────────────────────────────
+      '訪問診療': [
+        '診察・問診', '処方・投薬指示', '処置', '療養指導', 'その他'
+      ],
+      // ── 訪問服薬指導 ────────────────────────────────────
+      '訪問服薬指導': [
+        '服薬状況確認', '薬の説明・指導', '残薬確認', '処方内容確認', 'その他'
+      ],
+      // ── 訪問リハビリ ────────────────────────────────────
+      '訪問リハビリ': [
+        '関節可動域訓練', '筋力訓練', '歩行・移動訓練',
+        'ADL訓練', '姿勢・ポジショニング指導', '家族指導', 'その他'
+      ],
+      // ── 通院介助（花子専用） ────────────────────────────────
+      '通院介助': [
+        '通院付き添い・移動介助',
+        '院内での介助・サポート',
+        '処方箋・薬局対応',
+        '検査・処置への同席',
+        'その他'
+      ],
+      // ── 就労支援特別事業（雇用施策連携・重度障害者等就労支援） ─
+      // 根拠：雇用施策との連携による重度障害者等就労支援特別事業
+      // 同行援護とは給付体系・事業所・従業者要件が異なるため別管理
+      '就労支援特別事業': [
+        '営業付き添い・移動介助',
+        '出張同行（交通機関利用含む）',
+        '打ち合わせ・商談への同席',
+        '情報提供・代読・代筆（就労場面）',
+        'ICT操作補助（就労場面）',
+        'セミナー・講座への同行',
+        'その他（就労関連）'
+      ],
+    };
+
+    function updateDoneChecks() {
+      const form   = document.getElementById('record-form');
+      const svcSel = form.querySelector('input[name="svctype"]:checked');
+      const svc    = svcSel ? svcSel.value : '';
+      const items  = DONE_ITEMS[svc] || DONE_ITEMS['_default'];
+      const wrap   = document.getElementById('done-checks');
+
+      wrap.innerHTML = items.map((label, i) => {
+        const id  = 'sv_' + i;
+        const val = label;
+        return '<div class="check-item">' +
+          '<input type="checkbox" id="' + id + '" name="done" value="' + escHtml(val) + '">' +
+          '<label for="' + id + '">' + escHtml(label) + '</label>' +
+          '</div>';
+      }).join('');
+
+      // ── セクション表示制御 ──────────────────────────────────────
+      // サービス種別ごとに表示するセクションを定義
+      // キー：セクションid  値：表示するサービス種別の配列（空配列＝全種別で表示）
+      // ── サービス種別によるセクション表示制御 ──────────────────
+      // sec-honnin / sec-honnin-hanako / sec-haha は
+      // updateSubject() が対象者ベースで管理するため、ここでは触らない
+      // ただし sec-haha はさらにサービス種別でも制御が必要
+      const form2 = document.getElementById('record-form');
+      const subjSel2 = form2.querySelector('input[name="subject"]:checked');
+      const currentSubj = subjSel2 ? subjSel2.value : '一郎';
+      const isHanakoNow  = currentSubj === '花子';
+
+      // バイタル・実施内容・医療投薬はサービス種別で制御
+      const SVC_RULES = {
+        'sec-vital':   ['訪問看護', '訪問診療', '訪問リハビリ'],
+        'sec-jisshi':  [],  // 全種別で表示
+        'sec-iryo':    ['訪問看護', '訪問鍼灸', '訪問診療', '訪問服薬指導'],
+      };
+
+      Object.entries(SVC_RULES).forEach(([secId, svcs]) => {
+        const el = document.getElementById(secId);
+        if (!el) return;
+        const show = svcs.length === 0 || svcs.includes(svc) || svc === '';
+        el.style.display = show ? '' : 'none';
+        el.querySelectorAll('input, select, textarea').forEach(inp => {
+          inp.disabled = !show;
+        });
+      });
+
+      // 同居家族の状態：一郎かつ対象サービスのときのみ表示
+      const hahaSvc = ['家事援助', '入浴介助', '訪問看護', '訪問鍼灸',
+                       '訪問診療', '訪問服薬指導', '訪問リハビリ', 'その他'];
+      const hahaEl = document.getElementById('sec-haha');
+      if (hahaEl) {
+        const showHaha = !isHanakoNow && (hahaSvc.includes(svc) || svc === '');
+        hahaEl.style.display = showHaha ? '' : 'none';
+        hahaEl.querySelectorAll('input, select, textarea').forEach(inp => {
+          inp.disabled = !showHaha;
+        });
+      }
+
+      // VoiceOver向けアナウンス
+      const secNames = {
+        '家事援助':       '家事援助（バイタル・医療投薬・同居家族の状態は非表示）',
+        '入浴介助':       '入浴介助（バイタル・医療投薬・同居家族の状態は非表示）',
+        '訪問看護':       '訪問看護（全セクション表示）',
+        '訪問鍼灸':       '訪問鍼灸（バイタル・同居家族の状態は非表示）',
+        '同行援護':       '同行援護（バイタル・同居家族の状態・医療投薬は非表示）',
+        '訪問診療':       '訪問診療（全セクション表示）',
+        '訪問服薬指導':   '訪問服薬指導（バイタルは非表示）',
+        '訪問リハビリ':   '訪問リハビリ（医療投薬は非表示）',
+        '就労支援特別事業': '就労支援特別事業（バイタル・同居家族の状態・医療投薬は非表示）',
+        '':               'サービス種別を選択してください',
+      };
+      announce('サービス種別を「' + (svc || '未選択') + '」に設定しました。' +
+               (secNames[svc] || '') + '。実施内容の選択肢も更新しました。');
+    }
+
+    /* ─── フォームクリア ─────────────────────────── */
+    function clearForm() {
+      document.getElementById('record-form').reset();
+      document.getElementById('f-date').value =
+        new Date().toISOString().slice(0, 10);
+      editingId = null;
+      const lbl = document.getElementById('form-mode-label');
+      if (lbl) lbl.textContent = '';
+      const btn = document.getElementById('save-btn');
+      if (btn) btn.textContent = '記録を保存する';
+      updateSubject();     // 対象者リセット（一郎に戻す）とフォーム表示の初期化
+      updateDoneChecks();  // チェック項目のリセットとセクション表示の初期化を兼ねる
+      announce('フォームをクリアしました。サービス種別を選択すると関係のない入力欄が非表示になります。');
+    }
+
+    /* ─── 音声入力（Web Speech API） ────────────── */
+    let recognition = null;
+
+    function startVoice(targetId, btn) {
+      const SpeechRec =
+        window.SpeechRecognition || window.webkitSpeechRecognition;
+
+      if (!SpeechRec) {
+        /* iOS Safariでは現時点でWeb Speech APIは未対応のため案内を表示 */
+        alert(
+          '音声認識APIはこのブラウザで使用できません。\n\n' +
+          '代わりにiOSキーボードのマイクボタン（🎤）をご利用ください。\n' +
+          'テキスト欄をタップ → キーボード左下またはスペースバー隣のマイクアイコンを押して話しかけてください。'
+        );
+        return;
+      }
+
+      /* 録音中なら停止 */
+      if (btn.dataset.active === 'true') {
+        if (recognition) recognition.stop();
+        btn.dataset.active = 'false';
+        btn.textContent    = '🎤';
+        btn.setAttribute('aria-label',
+          btn.getAttribute('aria-label').replace('停止', '開始'));
+        announce('音声入力を停止しました');
+        return;
+      }
+
+      recognition             = new SpeechRec();
+      recognition.lang        = 'ja-JP';
+      recognition.continuous  = true;
+      recognition.interimResults = false;
+
+      recognition.onresult = ev => {
+        const target = document.getElementById(targetId);
+        const text   = ev.results[ev.results.length - 1][0].transcript;
+        target.value = (target.value ? target.value + '\n' : '') + text;
+        announce('認識結果：' + text);
+      };
+
+      recognition.onerror = () => {
+        btn.dataset.active = 'false';
+        btn.textContent    = '🎤';
+        announce('音声認識でエラーが発生しました');
+      };
+
+      recognition.onend = () => {
+        btn.dataset.active = 'false';
+        btn.textContent    = '🎤';
+      };
+
+      recognition.start();
+      btn.dataset.active = 'true';
+      btn.textContent    = '⏹';
+      announce('音声入力を開始しました。話し終わったら停止ボタンを押してください。');
+    }
+
+    /* ─── エスケープ ─────────────────────────────── */
+    function escHtml(s) {
+      if (!s) return '';
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function escAttr(s) {
+      return escHtml(s).replace(/'/g, '&#39;');
+    }
+
+    /* ─── キーボード操作 ─────────────────────────── */
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeModal();
+    });
+
+    /* ─── 初期化 ─────────────────────────────────── */
+    document.getElementById('f-date').value =
+      new Date().toISOString().slice(0, 10);
+    updateSubject();   // 対象者「一郎」で初期化（花子専用要素を非表示に）
+    renderHome();
+  </script>
+</body>
+</html>
